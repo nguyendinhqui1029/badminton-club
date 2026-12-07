@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import TransactionService from '../services/transaction.service';
 import { Request, Response } from 'express';
+import { transactionType } from '../constants/common.constants';
 
 export default class TransactionController {
   private transactionService: TransactionService;
@@ -36,6 +37,29 @@ export default class TransactionController {
       });
     }
   };
+  
+  public getAllByType = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const type = req.query['type']?.toString() || transactionType.RECHARGE;
+      const status = req.query['status']?.toString() || '';
+      const transactionResult = await this.transactionService.getAllByType(type,status);
+      res.status(200).json({
+        statusCode: 200,
+        statusText: 'getAllByType transaction is successful.',
+        totalCount: 0,
+        page: 0,
+        data: transactionResult
+      });
+    } catch (error: any) {
+      res.status(200).json({
+        statusCode: 500,
+        statusText: 'getAllByType transaction is fail.',
+        totalCount: 0,
+        page: 0,
+        data: error.message
+      });
+    }
+  };
   public getAll = async (req: Request, res: Response): Promise<void> => {
     try {
       const keyword = req.query['keyword']?.toString() || '';
@@ -52,6 +76,30 @@ export default class TransactionController {
       res.status(200).json({
         statusCode: 500,
         statusText: 'GetAll transaction is fail.',
+        totalCount: 0,
+        page: 0,
+        data: error.message
+      });
+    }
+  };
+
+  public getByIdUser = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const idUser = req.query['id']?.toString() || '';
+      const status =req.query['status']?.toString() || '';
+      const type =req.query['type']?.toString() || '';
+      const transactionResult = await this.transactionService.getByIdUser(idUser, status, type);
+      res.status(200).json({
+        statusCode: 200,
+        statusText: 'Get transaction is successful.',
+        totalCount: 0,
+        page: 0,
+        data: transactionResult
+      });
+    } catch (error: any) {
+      res.status(200).json({
+        statusCode: 500,
+        statusText: 'Get transaction is fail.',
         totalCount: 0,
         page: 0,
         data: error.message

@@ -1,11 +1,35 @@
 <div class="bg-white p-4 rounded-xl gap-4 mb-2">
   <h3 class="text-2xl font-bold">Thanh toán</h3>
-  <p-tabView>
+  <p-tabView (onChange)="handleChangePaymentTab($event)">
     <p-tabPanel header="Chờ thanh toán">
-      <app-payment-card [paymentInfo]="paymentInfo"></app-payment-card>
+      @if(isLoafingPaymentWaitingOrLate()) {
+        <app-loading/>
+      }@else {
+        @if(paymentInfoWaitingOrLate().length) {
+          <div class="flex flex-col gap-4">
+            @for(item of paymentInfoWaitingOrLate(); track item) {
+              <app-payment-card [paymentInfo]="item"></app-payment-card>
+            }
+          </div>
+        } @else {
+          <p class="text-center">Không có dữ liệu</p>
+        }
+      }
     </p-tabPanel>
     <p-tabPanel header="Đã thanh toán">
-      <app-payment-card [isHiddenQrButton]="true" [paymentInfo]="paymentInfo"></app-payment-card>
+      @if(isLoafingPaymentDone()) {
+        <app-loading/>
+      }@else {
+        @if(paymentInfoDone().length) {
+          <div class="flex flex-col gap-4">
+            @for(item of paymentInfoDone(); track item) {
+              <app-payment-card [isHiddenQrButton]="true" [paymentInfo]="item"></app-payment-card>
+            }
+          </div>
+        } @else {
+          <p class="text-center">Không có dữ liệu</p>
+        }
+      }
     </p-tabPanel>
     @if(isAdmin() || isSupperAdmin()) {
       <p-tabPanel header="Thanh toán của thành viên">
@@ -26,11 +50,20 @@
             [options]="statusOptions" 
             (onChange)="onSearchStatusChange($event)"/>
         </div>
-        <div class="flex flex-col gap-2">
-          @for(item of paymentItemSearch(); track item) {
-            <app-payment-card [isNotifyButton]="true" [paymentInfo]="item"></app-payment-card>
+        @if(isLoafingSearch()) {
+          <app-loading/>
+        }@else {
+          @if(paymentItemSearch().length) {
+            <div class="flex flex-col gap-4">
+              @for(item of paymentItemSearch(); track item) {
+                <app-payment-card [isNotifyButton]="true" [paymentInfo]="item"></app-payment-card>
+              }
+            </div>
+          } @else {
+            <p class="text-center">Không có dữ liệu</p>
           }
-        </div>
+        }
+        
       </p-tabPanel>
     }
   </p-tabView>
@@ -108,10 +141,8 @@
     }
     <p-tabPanel header="Lịch sử thu">
       <p-table 
-        [value]="rechargeHistories" 
-        responsiveLayout="stack" 
-        [breakpoint]="'960px'" 
-        [tableStyle]="{'min-width': '20rem'}">
+        [value]="rechargeHistories()" 
+        responsiveLayout="stack" [breakpoint]="'400px'" [tableStyle]="{'min-width': '20rem'}">
         <ng-template pTemplate="header" let-columns>
             <tr>
                 <th>STT</th>

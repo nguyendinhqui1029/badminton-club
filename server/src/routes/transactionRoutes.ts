@@ -7,6 +7,9 @@ const transactionController = new TransactionController();
 router.get('/', transactionController.getAll);
 router.get('/:id', transactionController.getById);
 router.get('/sum-amount/months', transactionController.getAmountByMonths);
+router.get('/by-id-user/status', transactionController.getByIdUser);
+router.get('/type/status', transactionController.getAllByType);
+
 
 router.post('/', transactionController.create);
 router.post('/multiple', transactionController.createMultiple);

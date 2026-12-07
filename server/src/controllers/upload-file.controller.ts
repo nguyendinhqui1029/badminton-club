@@ -71,7 +71,7 @@ export default class FileUploadController {
       const currentDateUTC = new Date(Date.UTC(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate(), currentDate.getHours(), currentDate.getMinutes(), currentDate.getSeconds(), 0))
       const result = await FileUploadModel.updateMany({ name: { $in: fileNames } }, {
         $set: { isUse: isUse, updatedAt: currentDateUTC }
-      }, {new: true});
+      });
       return ({
         statusCode: 200,
         statusText: 'File update is successful.',

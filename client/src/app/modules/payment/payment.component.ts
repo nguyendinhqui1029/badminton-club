@@ -1,5 +1,6 @@
+import { transactionType } from './../../../../../server/src/constants/common.constants';
 import { Component, inject, OnInit, signal, ViewChild } from '@angular/core';
-import { TabViewModule } from 'primeng/tabview';
+import { TabViewChangeEvent, TabViewModule } from 'primeng/tabview';
 import { PanelModule } from 'primeng/panel';
 import { DropdownChangeEvent, DropdownModule } from 'primeng/dropdown';
 import { InputTextModule } from 'primeng/inputtext';
@@ -22,8 +23,9 @@ import { MultiSelectModule } from 'primeng/multiselect';
 import { PaymentService } from '@app/services/payment.service';
 import { ValidatorService } from '@app/services/validators.service';
 import { MessageService } from 'primeng/api';
-import { debounceTime, Subject } from 'rxjs';
+import { combineLatest, debounceTime, Subject } from 'rxjs';
 import { CalendarModule } from 'primeng/calendar';
+import { LoadingComponent } from '@app/components/loading/loading.component';
 
 @Component({
   selector: 'app-payment',
@@ -40,7 +42,8 @@ import { CalendarModule } from 'primeng/calendar';
     MultiSelectModule,
     FormsModule,
     ReactiveFormsModule,
-    CalendarModule],
+    CalendarModule,
+    LoadingComponent],
   templateUrl: './payment.component.html',
   styleUrl: './payment.component.scss'
 })
@@ -85,7 +88,7 @@ export class PaymentComponent implements OnInit {
   isAdmin = signal<boolean>(false);
   isSupperAdmin = signal<boolean>(false);
 
-  rechargeHistories: PaymentResponseValue[] = [];
+  rechargeHistories = signal<PaymentResponseValue[]>([]);
   withdrawHistories: PaymentResponseValue[] = [];
   currentDate = signal<Date>(new Date());
   userList = signal<CommonOption[]>([]);
@@ -95,19 +98,42 @@ export class PaymentComponent implements OnInit {
   status: string = 'All';
   subject: Subject<string> = new Subject<string>();
   paymentItemSearch = signal<PaymentCard[]>([]);
-  paymentInfo: PaymentCard = {
-    createdAt: '2024-08-30',
-    id: '1232',
-    userName: 'Nguyễn Văn A',
-    total: 10000,
-    status: paymentStatus.WAITING,
-    detail: [{
-      name: 'Tiền sân',
-      amount: 10000
-    }]
-  };
+  isLoafingSearch = signal<boolean>(false);
+  paymentInfoDone = signal<PaymentCard[]>([]);
+  isLoafingPaymentDone = signal<boolean>(false);
+
+  paymentInfoWaitingOrLate = signal<PaymentCard[]>([]);
+  isLoafingPaymentWaitingOrLate = signal<boolean>(false);
   sumAmountByMonth = signal<{isCurrentDate: boolean; month: number; amount: number}[]>([]);
   maxDate = new Date();
+
+  getSumAmountByMonth() {
+    this.paymentService.getSumAmountByMonth({year: new Date().getFullYear(), startMonth: 1, endMonth: new Date().getMonth() + 1}).subscribe((response)=>{
+      if(response.statusCode !==200){
+        return;
+      }
+      this.sumAmountByMonth.set(Object.entries(response.data).map(([key, value])=>{
+        const month = key.split('_').length ? +key.split('_')[1] : new Date().getMonth()+1;
+        if(month === new Date().getMonth()+1) {
+          let sum = 0;
+          Object.values(response.data).forEach(item=>{
+            sum += (item.recharge - item.withdraw);
+          });
+          return {isCurrentDate: true, month: month, amount: sum};
+        }
+        return {isCurrentDate: false, month: month, amount: value.recharge - value.withdraw};
+      }).reverse());
+    });
+  }
+
+  getAllPaymentRecharge() {
+    this.paymentService.getAllPaymentByType(transactionType.RECHARGE).subscribe(response=>{
+      if(response.statusCode !== 200) {
+        return;
+      }
+      this.rechargeHistories.set(response.data);
+    })
+  }
   ngOnInit(): void {
     this.handleSearch(this.keyword(), this.status);
     this.subject.pipe(debounceTime(300)).subscribe((value: string) => {
@@ -135,22 +161,9 @@ export class PaymentComponent implements OnInit {
       }
       this.userList.set(response.data.map((item) => ({ label: item.name, value: item.id })));
     });
-    this.paymentService.getSumAmountByMonth({year: new Date().getFullYear(), startMonth: 1, endMonth: new Date().getMonth() + 1}).subscribe((response)=>{
-      if(response.statusCode !==200){
-        return;
-      }
-      this.sumAmountByMonth.set(Object.entries(response.data).map(([key, value])=>{
-        const month = key.split('_').length ? +key.split('_')[1] : new Date().getMonth()+1;
-        if(month === new Date().getMonth()+1) {
-          let sum = 0;
-          Object.values(response.data).forEach(item=>{
-            sum += (item.recharge - item.withdraw);
-          });
-          return {isCurrentDate: true, month: month, amount: sum};
-        }
-        return {isCurrentDate: false, month: month, amount: value.recharge - value.withdraw};
-      }).reverse());
-    });
+    this.getSumAmountByMonth();
+    this.getAllPaymentByIdUserWithStatusWaitingOrLate();
+    this.getAllPaymentRecharge();
   }
 
   onSearchStatusChange(event: DropdownChangeEvent) {
@@ -163,18 +176,20 @@ export class PaymentComponent implements OnInit {
   }
 
   handleSearch(keyword: string, status: string) {
+    this.isLoafingSearch.set(true)
     status = status === 'All' ? '' : status;
     this.paymentService.getAllPayment(keyword, status).subscribe((response) => {
+      this.isLoafingSearch.set(false);
       if (response.statusCode !== 200) {
         this.paymentItemSearch.set([]);
         return;
       }
-      this.paymentItemSearch.set(response.data.map(item => ({
+      this.paymentItemSearch.set(response.data.filter(item=>item.user[0].id !== this.currentUser().id).map(item => ({
         createdAt: item.createdAt || '',
         id: item.id || '',
         userName: item?.user?.[0]?.name || '',
         total: +item.amount || 0,
-        status: item.status || 'PENDING',
+        status: item.status || paymentStatus.WAITING,
         detail: [{
           name: item.title || '',
           amount: +item.amount || 0
@@ -214,8 +229,64 @@ export class PaymentComponent implements OnInit {
             type: paymentType.RECHARGE
           });
           this.handleSearch(this.keyword(), this.status);
+          this.getAllPaymentByIdUserWithStatusWaitingOrLate();
         });
       });
+    }
+  }
+
+  getAllPaymentByIdUserWithStatusDone() {
+    this.isLoafingPaymentDone.set(true)
+    this.paymentService.getTransactionByIdUser(this.currentUser().id, paymentStatus.DONE, paymentType.RECHARGE).subscribe(response=>{
+      this.isLoafingPaymentDone.set(false)
+      if(response.statusCode !== 200) {
+        return;
+      }
+      this.paymentInfoDone.set(response.data.map(item => ({
+        createdAt: item.createdAt || '',
+        id: item.id || '',
+        userName: item?.idUser.name || '',
+        total: +item.amount || 0,
+        status: item.status || paymentStatus.DONE,
+        detail: [{
+          name: item.title || '',
+          amount: +item.amount || 0
+        }]
+      })));
+    })
+  }
+
+  getAllPaymentByIdUserWithStatusWaitingOrLate() {
+    this.isLoafingPaymentWaitingOrLate.set(true)
+    combineLatest([this.paymentService.getTransactionByIdUser(this.currentUser().id, paymentStatus.WAITING, paymentType.RECHARGE),
+      this.paymentService.getTransactionByIdUser(this.currentUser().id, paymentStatus.LATE, paymentType.RECHARGE)
+    ]).subscribe(([responseWaiting, responseLate])=>{
+      this.isLoafingPaymentWaitingOrLate.set(false)
+      if(responseWaiting.statusCode !== 200 || responseLate.statusCode !== 200) {
+        return;
+      }
+      this.paymentInfoWaitingOrLate.set([...responseWaiting.data,...responseLate.data].map(item => ({
+        createdAt: item.createdAt || '',
+        id: item.id || '',
+        userName: item?.idUser.name || '',
+        total: +item.amount || 0,
+        status: item.status || paymentStatus.WAITING,
+        detail: [{
+          name: item.title || '',
+          amount: +item.amount || 0
+        }]
+      })));
+    })
+  }
+  handleChangePaymentTab(event: TabViewChangeEvent) {
+    if(event.index === 0) {
+      this.getAllPaymentByIdUserWithStatusWaitingOrLate();
+      return;
+    }
+
+    if(event.index === 1) {
+      this.getAllPaymentByIdUserWithStatusDone();
+      return;
     }
   }
 }

@@ -7,6 +7,7 @@ class TransactionService {
   public async getAll(query: {keyword: string, status: string}): Promise<Transaction[] | void> {
     try {
       const transactions = await TransactionModel.aggregate([
+        { $match: (query.status ? { status: query.status }: {}) },
         {
           $lookup: {
             from: 'users',
@@ -60,6 +61,14 @@ class TransactionService {
     }
   }
 
+  public async getAllByType(type: string, status: string): Promise<Transaction[] | void>{
+    const query: Record<string, string> = { type: type};
+    if(status) {
+      query['status'] = status;
+    }
+    return await TransactionModel.find(query);
+  }
+
   public async getAmountByMonths(date: {year: number, month: number}[]) {
     const objectAmountByMonth: Record<string, {recharge: number, withdraw: number}> = {};
     for(let index=0; index<date.length; index++) {
@@ -109,6 +118,11 @@ class TransactionService {
     
     return objectAmountByMonth;
   }
+
+  public async getByIdUser(id: string, status: string, type: string): Promise<Transaction[]> {
+    return await TransactionModel.find({idUser: new mongoose.Types.ObjectId(id), status: status, type: type}).populate('idUser', '_id name avatar');
+  }
+
   public async getById(id: string): Promise<Transaction | null> {
     return await TransactionModel.findById(id).populate('idUser');
   }

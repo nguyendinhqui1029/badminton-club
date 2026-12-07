@@ -26,7 +26,19 @@ export interface PaymentResponseValue {
   updatedAt: string;
   createdBy: UserInfoSearch[];
 }
-
+export interface PaymentByIdUserResponseValue {
+  id: string;
+  idUser: UserInfoSearch;      
+  title: string;  
+  amount: number;       
+  content: string;      
+  files: string[];      
+  status: string;       
+  type:  'RECHARGE' | 'WITHDRAW';
+  createdAt: string;
+  updatedAt: string;
+  createdBy: UserInfoSearch[];
+}
 export interface PaymentRequestBody {
   idUser: string[];       
   amount: number; 

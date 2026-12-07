@@ -1,11 +1,11 @@
 import { taskCheckAttendance, taskInitAttendance } from "../cron-jobs/cronJobs";
 import SettingsModel, { Settings } from "../models/settings.model";
-import cron from 'node-cron';
+import type { ScheduledTask } from 'node-cron';
 import AttendanceService from "./attendance.service";
 
 class SettingsService {
-  private taskCheckAttendance!: cron.ScheduledTask;
-  private taskInitAttendance: cron.ScheduledTask[] = [];
+  private taskCheckAttendance!: ScheduledTask;
+  private taskInitAttendance: ScheduledTask[] = [];
 
   private attendanceService: AttendanceService;
   
